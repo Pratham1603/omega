@@ -6,6 +6,7 @@ requires-python = ">=3.10"
 dependencies = [
     "openai>=3.77.0",
     "playwright>=1.66.1",
+    "prompt-toolkit>=3.0.53",
     "python-dotenv>=1.2.5",
     "pyyaml>=6.0.5",
     "rich>=15.0.0",

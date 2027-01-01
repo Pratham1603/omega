@@ -10,6 +10,8 @@ from rich.text import Text
 from rich.rule import Rule
 from rich.prompt import Confirm
 from . import sandbox
+from . import prompt
+from .todos import TODOS
 
 
 # ============================================================
@@ -100,24 +102,121 @@ class UI:
 
 
     # ========================================================
-    # STEP 4: USER INPUT
+    # STEP 4 — INTERACTIVE USER INPUT
     # ========================================================
 
     def ask(self):
 
-        # Har new user message ke liye input lena
         self.console.print()
 
         try:
 
-            return self.console.input(
-                f"[bold {USER}]You > [/]"
-            ).strip()
+            # Prompt toolkit se interactive input lena.
+            # History aur keyboard navigation automatically
+            # handle ho jayenge.
 
-        # Ctrl+C ya EOF handle karna
+            return prompt.read("You > ").strip()
+
         except (KeyboardInterrupt, EOFError):
 
+            # Ctrl+C ya Ctrl+D par gracefully exit karna.
+
             return "/exit"
+
+    # ========================================================
+    # STEP 5 — READABLE TODO RENDERING
+    # ========================================================
+
+    def todos(self):
+
+        # Empty todo list display nahi karni hai.
+
+        if not TODOS:
+            return
+
+        # Completed tasks count karna.
+
+        completed = sum(
+            task["status"] == "done"
+            for task in TODOS
+        )
+
+        total = len(TODOS)
+
+        # Rich Text object create karna.
+        # Har task ka color uske status par depend karega.
+
+        checklist = Text()
+
+        for index, task in enumerate(TODOS):
+
+            status = task["status"]
+            content = task["content"]
+
+            # Completed task
+
+            if status == "done":
+
+                checklist.append(
+                    "✓  ",
+                    style="bold bright_green"
+                )
+
+                checklist.append(
+                    content,
+                    style="dim strike"
+                )
+
+            # Currently executing task
+
+            elif status == "in_progress":
+
+                checklist.append(
+                    "▶  ",
+                    style="bold bright_cyan"
+                )
+
+                checklist.append(
+                    content,
+                    style="bold bright_cyan"
+                )
+
+            # Pending task
+
+            else:
+
+                checklist.append(
+                    "○  ",
+                    style=MUTED
+                )
+
+                checklist.append(
+                    content,
+                    style=MUTED
+                )
+
+            # Last task ke baad extra newline avoid karo.
+
+            if index < total - 1:
+                checklist.append("\n")
+
+        # Todo list ko panel mein display karna.
+
+        self.console.print()
+
+        self.console.print(
+            Panel(
+                checklist,
+                title=f"Tasks ({completed}/{total})",
+                title_align="left",
+                border_style=(
+                    "bright_green"
+                    if completed == total
+                    else PRIMARY
+                ),
+                padding=(0, 1)
+            )
+        )
 
 
     # ========================================================

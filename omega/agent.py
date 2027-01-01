@@ -112,9 +112,28 @@ def run_turn(messages, debug=False):
                 result = f"Tool execution error: {error}"
 
             # STEP 4 — Raw JSON repeat karne ki jagah readable list dikhao.
+            # ================================================
+            # DISPLAY TOOL RESULTS
+            # ================================================
+
             if name == "write_todos":
-                commands.note(result)
+
+                # Invalid todo ya permission error display karo.
+
+                if not str(result).startswith(("[~]", "[x]", "[ ]")):
+
+                    commands.note(result)
+
+                else:
+
+                    # Formatted todo checklist display karo.
+
+                    ui.todos()
+
             else:
+
+                # Remaining tools ka existing UI use karo.
+
                 ui.tool(name, args, result)
             messages.append({
                 "role": "tool",

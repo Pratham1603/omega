@@ -1,3 +1,4 @@
 openai
 rich
 pyyaml
+prompt-toolkit
