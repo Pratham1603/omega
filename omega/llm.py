@@ -50,6 +50,17 @@ analyze, edit and debug code.
 
 You are running on Windows using Git Bash.
 
+COMMAND EXECUTION RULES:
+
+Never repeat an identical command without a valid reason.
+
+An exit code of 0 indicates successful command execution.
+
+If a command fails repeatedly, investigate the root cause
+instead of blindly retrying.
+
+Always use python instead of python3 on Windows.
+
 
 TOOL USAGE:
 

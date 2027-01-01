@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 from .skills import read_skill
+from .todos import TODO_SCHEMA, write_todos
 from .context import note_read
 
 
@@ -14,7 +15,7 @@ from .context import note_read
 # STEP 1 — Common schema builder
 # ============================================================
 # Gemini ko tool ka naam, description aur arguments dikhte hain.
-# Saare current arguments strings hain, isliye same JSON baar-baar nahi likhna.
+# Simple tools ke arguments strings hain, isliye same JSON baar-baar nahi likhna.
 def schema(tool_name, description, **fields):
     return {
         "type": "function",
@@ -56,11 +57,21 @@ def bash(command: str) -> str:
             capture_output=True, text=True, encoding="utf-8",
             errors="replace", timeout=120,
         )
-        output = (result.stdout or "").strip()
-        if result.returncode:
-            reason = (result.stderr or "").strip() or output or str(result.returncode)
-            return f"Error: {reason}"
-        return output
+        # Standard output aur error output dono capture karo.
+        stdout = (result.stdout or "").strip()
+        stderr = (result.stderr or "").strip()
+
+        # Dono outputs combine karo.
+        output = "\n".join(
+            part for part in (stdout, stderr) if part
+        )
+
+        # Failed command ka actual error return karo.
+        if result.returncode != 0:
+            return f"Error (exit code {result.returncode}): {output}"
+
+        # Successful command ka output return karo.
+        return output or "Command executed successfully (exit code 0)."
     except subprocess.TimeoutExpired:
         return "Error: Command execution timed out."
     except FileNotFoundError:
@@ -242,6 +253,7 @@ _REGISTRY = [
     (READ_SKILL_TOOL, read_skill),
     (WRITE_FILE_TOOL, write_file),
     (STR_REPLACE_TOOL, str_replace),
+    (TODO_SCHEMA, write_todos),
 ]
 
 TOOLS = {spec["function"]["name"]: fn for spec, fn in _REGISTRY}

@@ -3,21 +3,31 @@ import json
 from openai import OpenAIError
 from .llm import SYSTEM_PROMPT, call_llm
 from .tools import TOOLS
+from .todos import TODOS, TODO_PROMPT, active_form, todos_note
+from rich.text import Text
 from .ui import ui
 from . import commands, session
 from .context import reminder
 import argparse
 
-MAX_ITERATIONS = 10
+# Plan updates bhi model calls lete hain.
+MAX_ITERATIONS = 20
 
 
 def run_turn(messages, debug=False):
+    # STEP 1 — Har naye user prompt ke liye fresh plan rakho.
+    TODOS.clear()
     # Sirf normal coding requests is loop mein aati hain.
     for _ in range(MAX_ITERATIONS):
         try:
-            with ui.working():
+            # STEP 2 — Active step dikhao, warna regular spinner use karo.
+            current = active_form()
+            spinner = ui.console.status(Text(current, style="cyan")) if current else ui.working()
+            with spinner:
                 # Stage 6/7 ka fresh context sirf API request mein add hoga.
                 injection = reminder()
+                # STEP 3 — Checklist sirf fresh request mein inject karo.
+                injection["content"] += todos_note()
                 message, usage = call_llm(messages + [injection])
         except OpenAIError as error:
             ui.console.print(f"API Error: {error}", style="red", markup=False)
@@ -45,7 +55,11 @@ def run_turn(messages, debug=False):
             except (ValueError, TypeError, OSError) as error:
                 result = f"Tool execution error: {error}"
 
-            ui.tool(name, args, result)
+            # STEP 4 — Raw JSON repeat karne ki jagah readable list dikhao.
+            if name == "write_todos":
+                commands.note(result)
+            else:
+                ui.tool(name, args, result)
             messages.append({
                 "role": "tool",
                 "tool_call_id": call.id,
@@ -87,7 +101,7 @@ def main():
                 continue
 
             # STEP 3 — Latest system prompt aur saved conversation ko combine karo.
-            system = SYSTEM_PROMPT + "\nPast tool outputs may be stale. Read files again before editing."
+            system = SYSTEM_PROMPT + TODO_PROMPT + "\nPast tool outputs may be stale. Read files again before editing."
             messages = [{"role": "system", "content": system}] + chat.history()
             start = len(messages)
             messages.append({"role": "user", "content": prompt})
