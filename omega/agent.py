@@ -4,6 +4,7 @@ from openai import OpenAIError
 from .llm import SYSTEM_PROMPT, call_llm
 from .tools import TOOLS
 from .ui import ui
+from .context import reminder   
 
 MAX_ITERATIONS = 10
 
@@ -13,7 +14,7 @@ def run_turn(messages):
     for _ in range(MAX_ITERATIONS):
         try:
             with ui.working():
-                message, usage = call_llm(messages)
+                message, usage = call_llm(messages + [reminder()])
         except OpenAIError as error:
             ui.console.print(f"API Error: {error}", style="red", markup=False)
             return
