@@ -1,197 +1,81 @@
+"""Omega entry point. Run: uv run --env-file .env python -m omega.agent"""
 import json
-
 from openai import OpenAIError
-
 from .llm import SYSTEM_PROMPT, call_llm
 from .tools import TOOLS
 from .ui import ui
+from .browser import run_browser
 
-
-# Infinite agent execution prevent karne ke liye
 MAX_ITERATIONS = 10
 
 
-# ============================================================
-# STEP 1: MAIN AGENT FUNCTION
-# ============================================================
+def run_turn(messages):
+    # Sirf normal coding requests is loop mein aati hain.
+    for _ in range(MAX_ITERATIONS):
+        try:
+            with ui.working():
+                message, usage = call_llm(messages)
+        except OpenAIError as error:
+            ui.console.print(f"API Error: {error}", style="red", markup=False)
+            return
+
+        messages.append(message.model_dump(exclude_none=True))
+        ui.usage(usage)
+        if message.content:
+            ui.agent(message.content)
+        if not message.tool_calls:
+            return
+
+        for call in message.tool_calls:
+            name = call.function.name
+            args = {}
+            try:
+                parsed = json.loads(call.function.arguments)
+                if not isinstance(parsed, dict):
+                    raise ValueError("Tool arguments must be a JSON object")
+                args = parsed
+                result = TOOLS[name](**args) if name in TOOLS else f"Unknown tool: {name}"
+            except (ValueError, TypeError, OSError) as error:
+                result = f"Tool execution error: {error}"
+
+            ui.tool(name, args, result)
+            messages.append({
+                "role": "tool",
+                "tool_call_id": call.id,
+                "content": str(result),
+            })
+
+    ui.console.print("Maximum iteration limit reached.", style="red")
+
 
 def main():
-
-    # Startup banner display karna
     ui.banner()
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
 
-    # Conversation history sirf ek baar initialize hogi.
-    # Isliye multiple user prompts ka context retain hoga.
-
-    messages = [
-        {
-            "role": "system",
-            "content": SYSTEM_PROMPT
-        }
-    ]
-
-
-    # ========================================================
-    # STEP 2: OUTER LOOP — CONVERSATION LOOP
-    # ========================================================
-
-    # Jab tak user exit nahi karta,
-    # tab tak new prompts accept karte rahenge.
-
+    # Outer loop har baar ek naya user prompt leta hai.
     while True:
-
-        # Rich UI ke through input lena
-        user_input = ui.ask()
-
-        # Exit command handle karna
-        if user_input.lower() in ["/exit", "/quit"]:
+        user_input = ui.ask().strip()
+        if user_input.lower() in ("/exit", "/quit"):
             break
-
-        # Empty input ignore karna
         if not user_input:
             continue
 
-        # New user question history mein append karna
-        messages.append({
-            "role": "user",
-            "content": user_input
-        })
+        # Browser ka apna loop hai. Isko ek prompt par sirf ek baar call karo.
+        # Success ya failure, dono cases mein agla input maangna hai.
+        parts = user_input.split(maxsplit=1)
+        if parts[0].lower() == "/browser":
+            if len(parts) == 1:
+                ui.console.print("Usage: /browser https://example.com Tell me the page title")
+            else:
+                run_browser(parts[1], usage=ui.usage)
+            continue
 
-
-        # ====================================================
-        # STEP 3: INNER LOOP — AGENTIC LOOP
-        # ====================================================
-
-        # Ek user request complete karne ke liye
-        # multiple LLM calls aur tool execution ho sakte hain.
-
-        for iteration in range(MAX_ITERATIONS):
-
-            try:
-
-                # Gemini response aane tak spinner show karna
-                with ui.working():
-
-                    message, usage = call_llm(messages)
-
-            except OpenAIError as error:
-
-                ui.console.print(
-                    f"API Error: {error}",
-                    style="red",
-                    markup=False
-                )
-
-                break
-
-
-            # =================================================
-            # STEP 4: UPDATE CONVERSATION HISTORY
-            # =================================================
-
-            # Assistant ka complete response store karna
-            messages.append(
-                message.model_dump(exclude_none=True)
-            )
-
-            # Current API call ka token usage display karna
-            ui.usage(usage)
-
-            # Agar text response hai toh Markdown mein show karo
-            if message.content:
-                ui.agent(message.content)
-
-
-            # =================================================
-            # STEP 5: CHECK TASK COMPLETION
-            # =================================================
-
-            # Agar koi tool call nahi hai toh
-            # current question ka execution finish ho gaya.
-
-            # Sirf inner loop terminate hoga.
-            # Outer loop next question accept karega.
-
-            if not message.tool_calls:
-                break
-
-
-            # =================================================
-            # STEP 6: TOOL EXECUTION
-            # =================================================
-
-            for tool_call in message.tool_calls:
-
-                tool_name = tool_call.function.name
-
-                args = {}
-
-                try:
-
-                    # JSON string ko Python dictionary banana
-                    args = json.loads(
-                        tool_call.function.arguments
-                    )
-
-                    # Tool registry check karna
-                    if tool_name in TOOLS:
-
-                        # Actual Python function execute karna
-                        result = TOOLS[tool_name](**args)
-
-                    else:
-
-                        result = f"Unknown tool: {tool_name}"
-
-                except (ValueError, TypeError, OSError) as error:
-
-                    result = f"Tool execution error: {error}"
-
-
-                # =============================================
-                # STEP 7: DISPLAY TOOL OUTPUT
-                # =============================================
-
-                # Rich Panel mein tool details display karna
-                ui.tool(tool_name, args, result)
-
-
-                # =============================================
-                # STEP 8: SEND RESULT BACK TO LLM
-                # =============================================
-
-                # Full tool result conversation history
-                # mein append karna
-
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": tool_call.id,
-                    "content": str(result)
-                })
-
-
-        else:
-
-            # Maximum iterations reach hone par warning dena
-            ui.console.print(
-                "Maximum iteration limit reached.",
-                style="red"
-            )
-
-
-    # ========================================================
-    # STEP 9: SESSION SUMMARY
-    # ========================================================
-
-    # User exit karega tab entire session ka
-    # token consumption display karenge.
+        # Sirf normal prompts ko coding history mein add karo.
+        messages.append({"role": "user", "content": user_input})
+        run_turn(messages)
 
     ui.summary()
 
-
-# ============================================================
-# STEP 10: PROGRAM ENTRY POINT
-# ============================================================
 
 if __name__ == "__main__":
     main()
