@@ -9,6 +9,7 @@ from .ui import ui
 from . import commands, session
 from .context import reminder
 import argparse
+from .permissions import check
 
 # Plan updates bhi model calls lete hain.
 MAX_ITERATIONS = 20
@@ -51,7 +52,62 @@ def run_turn(messages, debug=False):
                 if not isinstance(parsed, dict):
                     raise ValueError("Tool arguments must be a JSON object")
                 args = parsed
-                result = TOOLS[name](**args) if name in TOOLS else f"Unknown tool: {name}"
+                # ============================================
+                # STEP 4 — TOOL PERMISSION CHECK
+                # ============================================
+
+                # Tool execute karne se pehle permission
+                # engine se decision receive karo.
+
+                action, reason = check(name, args)
+
+                # Unknown tool ko execute mat karo.
+
+                if name not in TOOLS:
+
+                    result = f"Unknown tool: {name}"
+
+                # Dangerous operation completely block karo.
+
+                elif action == "deny":
+
+                    result = f"Blocked by policy: {reason}"
+
+                    commands.note(result)
+
+                # File editing ka approval diff preview
+                # dikhane ke baad tools.py mein lenge.
+
+                elif action == "ask" and name == "str_replace":
+
+                    result = TOOLS[name](**args)
+
+                # User approval required hai.
+
+                elif action == "ask":
+
+                    if ui.approve(reason):
+
+                        result = TOOLS[name](**args)
+
+                    else:
+
+                        result = (
+                            "User denied this action. "
+                            "Do not retry or bypass this decision."
+                        )
+
+                # Automatically approved operation.
+
+                elif action == "allow":
+
+                    result = TOOLS[name](**args)
+
+                # Unexpected permission decision block karo.
+
+                else:
+
+                    result = "Blocked: Invalid permission decision."
             except (ValueError, TypeError, OSError) as error:
                 result = f"Tool execution error: {error}"
 

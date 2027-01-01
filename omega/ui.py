@@ -8,6 +8,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 from rich.rule import Rule
+from rich.prompt import Confirm
 
 
 # ============================================================
@@ -90,7 +91,48 @@ class UI:
 
 
     # ========================================================
-    # STEP 5: AGENT RESPONSE
+    # STEP 5 — TOOL PERMISSION APPROVAL
+    # ========================================================
+
+    def approve(self, reason: str) -> bool:
+
+        # User ko clearly dikhana hai ki agent
+        # kaunsa operation perform karna chahta hai.
+
+        self.console.print()
+
+        # Permission request ko Rich Panel mein display karo.
+
+        self.console.print(
+            Panel(
+                Text(reason, style="white"),
+                title="Permission Required",
+                title_align="left",
+                border_style=TOOL,
+                padding=(0, 1)
+            )
+        )
+
+        try:
+
+            # User se confirmation lena.
+            # Enter press karne par default answer No hoga.
+
+            return Confirm.ask(
+                "[bold bright_yellow]Allow this action?[/]",
+                default=False,
+                console=self.console
+            )
+
+        # Ctrl+C ya EOF par permission deny karo.
+
+        except (KeyboardInterrupt, EOFError):
+
+            return False
+
+
+    # ========================================================
+    # STEP 6: AGENT RESPONSE
     # ========================================================
 
     def agent(self, text):
@@ -113,7 +155,7 @@ class UI:
 
 
     # ========================================================
-    # STEP 6: TOOL EXECUTION OUTPUT
+    # STEP 8: TOOL EXECUTION OUTPUT
     # ========================================================
 
     def tool(self, name, args, result):
@@ -151,7 +193,7 @@ class UI:
 
 
     # ========================================================
-    # STEP 7: LOADING SPINNER
+    # STEP 8: LOADING SPINNER
     # ========================================================
 
     @contextmanager
@@ -174,7 +216,7 @@ class UI:
 
 
     # ========================================================
-    # STEP 8: TOKEN USAGE
+    # STEP 9: TOKEN USAGE
     # ========================================================
 
     def usage(self, stats):
@@ -203,7 +245,7 @@ class UI:
 
 
     # ========================================================
-    # STEP 9: SESSION SUMMARY
+    # STEP 10: SESSION SUMMARY
     # ========================================================
 
     def summary(self):
@@ -245,7 +287,7 @@ class UI:
 
 
 # ============================================================
-# STEP 10: CREATE SHARED UI INSTANCE
+# STEP 11: CREATE SHARED UI INSTANCE
 # ============================================================
 
 # Ek UI object create kar rahe hain jise

@@ -9,6 +9,7 @@ from pathlib import Path
 from .skills import read_skill
 from .todos import TODO_SCHEMA, write_todos
 from .context import note_read
+from .ui import ui
 
 
 # ============================================================
@@ -46,9 +47,6 @@ BASH_TOOL = schema(
 def bash(command: str) -> str:
     # Browser skills bhi isi Git Bash executable ka use karti hain.
     bash_path = r"C:\Program Files\Git\bin\bash.exe"
-    print("\nRequested Command:", repr(command))
-    if input("Execute command? (y/n): ").strip().lower() != "y":
-        return "Command execution cancelled."
 
     try:
         # Windows par Unicode output ke liye encoding explicitly set karo.
@@ -221,7 +219,7 @@ def str_replace(path: str, old_str: str, new_str: str) -> str:
         )
         for line in diff:
             print(line.rstrip("\r\n").replace("\x1b", "\\x1b"))
-        if input("Apply edit? [y/N] ").strip().lower() != "y":
+        if not ui.approve(f"Apply changes to {path!r}?"):
             return "Edit declined. Do not retry or use Bash to bypass approval."
 
         # Same folder mein temporary copy banao. Write fail ho toh original safe rahe.
