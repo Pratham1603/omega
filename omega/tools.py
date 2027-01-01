@@ -5,6 +5,9 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+import shlex
+
+from . import sandbox
 
 from .skills import read_skill
 from .todos import TODO_SCHEMA, write_todos
@@ -44,38 +47,117 @@ BASH_TOOL = schema(
 )
 
 
+# ============================================================
+# TOOL 1 — SANDBOXED BASH EXECUTION
+# ============================================================
+
 def bash(command: str) -> str:
-    # Browser skills bhi isi Git Bash executable ka use karti hain.
-    bash_path = r"C:\Program Files\Git\bin\bash.exe"
+
+    # Empty command execute nahi karni hai.
+
+    if not isinstance(command, str) or not command.strip():
+        return "Error: Empty command."
+
+    # --------------------------------------------------------
+    # STEP 1 — EGO BROWSER EXECUTION
+    # --------------------------------------------------------
+
+    # Ego Browser Windows machine par installed hai.
+    # Isliye browser commands ko separately approved
+    # host execution ki requirement hai.
+
+    # Stage 11 ka permission engine already
+    # ego-browser commands ke liye approval leta hai.
 
     try:
-        # Windows par Unicode output ke liye encoding explicitly set karo.
-        result = subprocess.run(
-            [bash_path, "-c", command],
-            capture_output=True, text=True, encoding="utf-8",
-            errors="replace", timeout=120,
-        )
-        # Standard output aur error output dono capture karo.
-        stdout = (result.stdout or "").strip()
-        stderr = (result.stderr or "").strip()
+        tokens = shlex.split(command)
+    except ValueError:
+        tokens = []
 
-        # Dono outputs combine karo.
-        output = "\n".join(
-            part for part in (stdout, stderr) if part
-        )
+    if tokens and tokens[0] == "ego-browser":
 
-        # Failed command ka actual error return karo.
-        if result.returncode != 0:
-            return f"Error (exit code {result.returncode}): {output}"
+        # Direct executable call use karenge.
+        # Arbitrary host Bash commands execute nahi karenge.
 
-        # Successful command ka output return karo.
-        return output or "Command executed successfully (exit code 0)."
-    except subprocess.TimeoutExpired:
-        return "Error: Command execution timed out."
-    except FileNotFoundError:
-        return "Error: Git Bash executable not found."
-    except OSError as error:
-        return f"Error: {error}"
+        # STEP 1 — Windows PATH mein Ego Browser search karo.
+
+        ego_path = shutil.which("ego-browser")
+
+        # STEP 2 — PATH mein nahi mila toh default
+        # installation directory check karo.
+
+        if not ego_path:
+
+            default_path = (
+                Path.home()
+                / ".local"
+                / "share"
+                / "ego"
+                / "active_version_dir"
+                / "ego-browser.exe"
+            )
+
+            if default_path.is_file():
+                ego_path = str(default_path)
+
+        if not ego_path:
+            return "Error: Ego Browser executable not found."
+
+        # Bash heredoc ko direct execution mein support
+        # nahi kar rahe hain.
+
+        if "<<" in command:
+            return (
+                "Use ego-browser nodejs -e with a quoted "
+                "JavaScript string instead of a heredoc."
+            )
+
+        try:
+
+            result = subprocess.run(
+                [ego_path, *tokens[1:]],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=120
+            )
+
+            stdout = (result.stdout or "").strip()
+            stderr = (result.stderr or "").strip()
+
+            output = "\n".join(
+                part for part in (stdout, stderr) if part
+            )
+
+            if result.returncode != 0:
+
+                return (
+                    f"Error (exit code {result.returncode}): "
+                    f"{output}"
+                )
+
+            return output or "Browser command completed."
+
+        except subprocess.TimeoutExpired:
+
+            return "Error: Browser execution timed out."
+
+        except OSError as error:
+
+            return f"Browser error: {error}"
+
+    # --------------------------------------------------------
+    # STEP 2 — DOCKER SANDBOX EXECUTION
+    # --------------------------------------------------------
+
+    # Baaki saare Bash commands Docker container ke
+    # andar execute honge.
+
+    # Docker unavailable hone par automatically
+    # host machine par execute nahi honge.
+
+    return sandbox.run(command)
 
 
 # ============================================================

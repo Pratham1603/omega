@@ -9,6 +9,7 @@ from rich.table import Table
 from rich.text import Text
 from rich.rule import Rule
 from rich.prompt import Confirm
+from . import sandbox
 
 
 # ============================================================
@@ -44,12 +45,14 @@ class UI:
 
 
     # ========================================================
-    # STEP 3: WELCOME BANNER
+    # STEP 3 — WELCOME BANNER
     # ========================================================
 
     def banner(self):
 
         self.console.print()
+
+        # Omega ka existing welcome banner display karna.
 
         self.console.print(
             Panel(
@@ -62,6 +65,33 @@ class UI:
                 padding=(1, 4)
             )
         )
+
+        # ====================================================
+        # SANDBOX STATUS
+        # ====================================================
+
+        # Docker engine available hai ya nahi check karna.
+
+        status = sandbox.name()
+
+        # Docker available hai toh green color,
+        # otherwise red color display karna.
+
+        color = (
+            "bright_green"
+            if status == "Docker available"
+            else "bright_red"
+        )
+
+        # Terminal mein sandbox status display karna.
+
+        self.console.print(
+            f"Sandbox: {status}",
+            style=color,
+            markup=False
+        )
+
+        # Exit instruction display karna.
 
         self.console.print(
             "Type /exit to quit",
