@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 from .skills import read_skill
+from .context import note_read
 
 
 # ============================================================
@@ -107,7 +108,12 @@ def read_file(path: str) -> str:
         target = project_file(path)
         if not target.is_file():
             return f"Error: File not found or not a regular file: {path}"
-        return target.read_text(encoding="utf-8")
+        # Stage 7 — read se pehle timestamp lo. Agar read ke beech file
+        # change hui toh next reminder us change ko bhi detect kar sakega.
+        mtime_ns = target.stat().st_mtime_ns
+        content = target.read_text(encoding="utf-8")
+        note_read(target, mtime_ns)
+        return content
     except UnicodeDecodeError:
         return "Error: Cannot read this file as UTF-8 text."
     except (OSError, ValueError, RuntimeError) as error:
