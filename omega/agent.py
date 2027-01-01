@@ -4,7 +4,6 @@ from openai import OpenAIError
 from .llm import SYSTEM_PROMPT, call_llm
 from .tools import TOOLS
 from .ui import ui
-from .browser import run_browser
 
 MAX_ITERATIONS = 10
 
@@ -58,16 +57,6 @@ def main():
         if user_input.lower() in ("/exit", "/quit"):
             break
         if not user_input:
-            continue
-
-        # Browser ka apna loop hai. Isko ek prompt par sirf ek baar call karo.
-        # Success ya failure, dono cases mein agla input maangna hai.
-        parts = user_input.split(maxsplit=1)
-        if parts[0].lower() == "/browser":
-            if len(parts) == 1:
-                ui.console.print("Usage: /browser https://example.com Tell me the page title")
-            else:
-                run_browser(parts[1], usage=ui.usage)
             continue
 
         # Sirf normal prompts ko coding history mein add karo.

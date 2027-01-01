@@ -72,16 +72,19 @@ def bash(command: str) -> str:
             # Output string format mein lena
             text=True,
 
-            # Maximum execution time 10 seconds
-            timeout=10
+            encoding="utf-8",
+            errors="replace",
+
+            # Maximum execution time 120 seconds
+            timeout=120
         )
 
         # Non-zero return code failure indicate karta hai
         if result.returncode != 0:
-            return f"Error: {result.stderr.strip()}"
+            return f"Error: {(result.stderr or '').strip()}"
 
         # Successful command ka output return karna
-        return result.stdout.strip()
+        return (result.stdout or "").strip()
 
     except subprocess.TimeoutExpired:
 

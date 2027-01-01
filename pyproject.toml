@@ -5,6 +5,7 @@ description = "AI coding agent built from scratch in Python"
 requires-python = ">=3.10"
 dependencies = [
     "openai>=3.77.0",
+    "playwright>=1.66.1",
     "pyyaml>=6.0.5",
     "rich>=15.0.0",
 ]
