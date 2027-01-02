@@ -25,7 +25,7 @@ from . import config
 # Infinite agentic loop prevent karne ke liye
 # maximum iterations define kar rahe hain.
 
-MAX_ITERATIONS = 20
+MAX_ITERATIONS = 50
 
 
 # ============================================================

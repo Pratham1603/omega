@@ -220,8 +220,7 @@ def str_replace(path: str, old_str: str, new_str: str) -> str:
             text.splitlines(keepends=True), updated.splitlines(keepends=True),
             fromfile="before", tofile="after", n=2,
         )
-        for line in diff:
-            print(line.rstrip("\r\n").replace("\x1b", "\\x1b"))
+        ui.diff(diff)
         if not ui.approve(f"Apply changes to {path!r}?"):
             return "Edit declined. Do not retry or use Bash to bypass approval."
 
