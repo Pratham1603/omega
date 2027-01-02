@@ -1,19 +1,19 @@
-"""Omega tools — Python 3.10+, Windows Git Bash."""
+"""Omega tools — Python 3.10+, Docker and approved Ego Browser."""
 import difflib
+import shlex
+from . import sandbox
+from .ui import ui
+from .history import read_output
+from .subagent import TASK_TOOL, task
 import os
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-import shlex
-
-from . import sandbox
 
 from .skills import read_skill
 from .todos import TODO_SCHEMA, write_todos
 from .context import note_read
-from .ui import ui
-from .history import read_output
 
 
 # ============================================================
@@ -48,117 +48,37 @@ BASH_TOOL = schema(
 )
 
 
-# ============================================================
-# TOOL 1 — SANDBOXED BASH EXECUTION
-# ============================================================
-
 def bash(command: str) -> str:
-
-    # Empty command execute nahi karni hai.
-
+    # Stage 11 ka agent.py host command ko pehle approve karwata hai.
     if not isinstance(command, str) or not command.strip():
         return "Error: Empty command."
-
-    # --------------------------------------------------------
-    # STEP 1 — EGO BROWSER EXECUTION
-    # --------------------------------------------------------
-
-    # Ego Browser Windows machine par installed hai.
-    # Isliye browser commands ko separately approved
-    # host execution ki requirement hai.
-
-    # Stage 11 ka permission engine already
-    # ego-browser commands ke liye approval leta hai.
-
     try:
         tokens = shlex.split(command)
     except ValueError:
         tokens = []
+    if not tokens or tokens[0] != "ego-browser":
+        return sandbox.run(command)
 
-    if tokens and tokens[0] == "ego-browser":
-
-        # Direct executable call use karenge.
-        # Arbitrary host Bash commands execute nahi karenge.
-
-        # STEP 1 — Windows PATH mein Ego Browser search karo.
-
-        ego_path = shutil.which("ego-browser")
-
-        # STEP 2 — PATH mein nahi mila toh default
-        # installation directory check karo.
-
-        if not ego_path:
-
-            default_path = (
-                Path.home()
-                / ".local"
-                / "share"
-                / "ego"
-                / "active_version_dir"
-                / "ego-browser.exe"
-            )
-
-            if default_path.is_file():
-                ego_path = str(default_path)
-
-        if not ego_path:
-            return "Error: Ego Browser executable not found."
-
-        # Bash heredoc ko direct execution mein support
-        # nahi kar rahe hain.
-
-        if "<<" in command:
-            return (
-                "Use ego-browser nodejs -e with a quoted "
-                "JavaScript string instead of a heredoc."
-            )
-
-        try:
-
-            result = subprocess.run(
-                [ego_path, *tokens[1:]],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=120
-            )
-
-            stdout = (result.stdout or "").strip()
-            stderr = (result.stderr or "").strip()
-
-            output = "\n".join(
-                part for part in (stdout, stderr) if part
-            )
-
-            if result.returncode != 0:
-
-                return (
-                    f"Error (exit code {result.returncode}): "
-                    f"{output}"
-                )
-
-            return output or "Browser command completed."
-
-        except subprocess.TimeoutExpired:
-
-            return "Error: Browser execution timed out."
-
-        except OSError as error:
-
-            return f"Browser error: {error}"
-
-    # --------------------------------------------------------
-    # STEP 2 — DOCKER SANDBOX EXECUTION
-    # --------------------------------------------------------
-
-    # Baaki saare Bash commands Docker container ke
-    # andar execute honge.
-
-    # Docker unavailable hone par automatically
-    # host machine par execute nahi honge.
-
-    return sandbox.run(command)
+    # Ego Browser Windows host par hai. Host shell execute mat karo.
+    if "<<" in command:
+        return "Use ego-browser nodejs -e with quoted JavaScript instead of heredocs."
+    default_path = Path.home() / ".local" / "share" / "ego" / "active_version_dir" / "ego-browser.exe"
+    exe = str(default_path) if default_path.is_file() else shutil.which("ego-browser")
+    if not exe:
+        return "Error: Ego Browser executable not found on host."
+    try:
+        result = subprocess.run(
+            [exe, *tokens[1:]], capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=120,
+        )
+        output = "\n".join(s.strip() for s in (result.stdout, result.stderr) if s and s.strip())
+        if result.returncode:
+            return f"Error (exit code {result.returncode}): {output}"
+        return output or "Browser command completed."
+    except subprocess.TimeoutExpired:
+        return "Error: Browser execution timed out."
+    except OSError as error:
+        return f"Browser error: {error}"
 
 
 # ============================================================
@@ -322,69 +242,31 @@ def str_replace(path: str, old_str: str, new_str: str) -> str:
     except (OSError, ValueError, RuntimeError) as error:
         return f"Error: {error}"
 
+
 # ============================================================
-# TOOL 6 — READ TEMPORARY OUTPUT SCHEMA
+# STEP 6 — Dynamic registry
 # ============================================================
-
-# Jab kisi tool ka output bahut bada hota hai,
-# tab complete output temporary file mein store hota hai.
-
-# Gemini required portion retrieve karne ke liye
-# read_output tool use kar sakta hai.
-
+# Ek hi list se dono registries banti hain. Naya tool yahan ek baar add karo.
+# agent.py TOOLS[name](**args) chalata hai. llm.py TOOL_SCHEMAS bhejta hai.
+# STEP 7 — Current turn ki truncated output ko character range se padho.
 READ_OUTPUT_TOOL = {
-
     "type": "function",
-
     "function": {
-
         "name": "read_output",
-
-        "description": (
-            "Read a portion of a previously truncated "
-            "tool output using its temporary reference. "
-            "Offsets and limits are measured in characters."
-        ),
-
+        "description": "Read part of a truncated output from the current turn.",
         "parameters": {
-
             "type": "object",
-
             "properties": {
-
-                "name": {
-                    "type": "string",
-                    "description": (
-                        "Temporary output filename. "
-                        "Example: output_abc123.txt"
-                    )
-                },
-
-                "offset": {
-                    "type": "integer",
-                    "description": (
-                        "Character position to start reading from."
-                    )
-                },
-
-                "limit": {
-                    "type": "integer",
-                    "description": (
-                        "Maximum characters to retrieve."
-                    )
-                }
+                "name": {"type": "string", "description": "Temporary output reference"},
+                "offset": {"type": "integer", "description": "Zero-based character position"},
+                "limit": {"type": "integer", "description": "Maximum number of characters"},
             },
-
-            "required": ["name"]
-        }
-    }
+            "required": ["name"],
+        },
+    },
 }
 
-
-# ============================================================
-# STEP 7 — DYNAMIC TOOL REGISTRY
-# ============================================================
-
+# STEP 8 — Main agent ke 8 tools.
 _REGISTRY = [
     (BASH_TOOL, bash),
     (READ_FILE_TOOL, read_file),
@@ -393,13 +275,8 @@ _REGISTRY = [
     (STR_REPLACE_TOOL, str_replace),
     (TODO_SCHEMA, write_todos),
     (READ_OUTPUT_TOOL, read_output),
+    (TASK_TOOL, task),
 ]
 
-TOOLS = {
-    spec["function"]["name"]: fn
-    for spec, fn in _REGISTRY
-}
-
-TOOL_SCHEMAS = [
-    spec for spec, _ in _REGISTRY
-]
+TOOLS = {spec["function"]["name"]: fn for spec, fn in _REGISTRY}
+TOOL_SCHEMAS = [spec for spec, _ in _REGISTRY]
