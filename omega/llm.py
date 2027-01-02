@@ -187,6 +187,32 @@ Browser execution requires explicit host approval.
 
 Never attempt to bypass sandbox restrictions.
 
+CONTEXT AND TOOL OUTPUT MANAGEMENT:
+
+Large tool outputs may be truncated to preserve
+the available context window.
+
+When an output is truncated, its complete content
+is temporarily stored with a unique reference.
+
+Use the read_output tool to retrieve specific portions
+of the original output when necessary.
+
+Do not repeat expensive commands just because
+their output was truncated.
+
+Temporary output references are available only
+during the current user turn.
+
+Previous conversations may be summarized.
+
+When a <summary> block is present, use it as
+historical context while prioritizing the latest
+user instructions.
+
+Verify current file contents before editing files
+mentioned in earlier summaries.
+
 
 AVAILABLE SKILLS:
 

@@ -372,6 +372,56 @@ class UI:
             style=MUTED
         )
 
+    # ========================================================
+    # CONTEXT COMPACTION STATISTICS
+    # ========================================================
+
+    def compacted(self, before, after):
+
+        # Compaction ke baad estimated savings calculate karo.
+
+        saved = before - after
+
+        percentage = (
+            (saved / before) * 100
+            if before else 0
+        )
+
+        # Rich table create karo.
+
+        table = Table(
+            title="Context Compaction",
+            border_style=PRIMARY
+        )
+
+        table.add_column("Metric", style=PRIMARY)
+
+        table.add_column("Value", style=USER)
+
+        table.add_row(
+            "Before",
+            f"{before:,} tokens"
+        )
+
+        table.add_row(
+            "After",
+            f"{after:,} tokens"
+        )
+
+        table.add_row(
+            "Estimated Tokens Saved",
+            f"{saved:,}"
+        )
+
+        table.add_row(
+            "Context Reduction",
+            f"{percentage:.1f}%"
+        )
+
+        self.console.print()
+
+        self.console.print(table)
+
 
     # ========================================================
     # STEP 10: SESSION SUMMARY

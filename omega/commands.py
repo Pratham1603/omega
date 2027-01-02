@@ -1,6 +1,11 @@
+from openai import OpenAIError
+
 from . import session
+from . import compact
+from . import history
+
 from .context import SEEN
-from .todos import TODOS
+from .todos import TODOS, TODO_PROMPT
 from .ui import ui
 
 
@@ -25,7 +30,7 @@ def note(text):
 
 def pick(labels):
 
-    # Available options ko numbered list mein display karo.
+    # Available options numbered list mein display karo.
 
     for number, label in enumerate(labels, 1):
 
@@ -44,7 +49,7 @@ def pick(labels):
     if not value:
         return None
 
-    # Invalid selection handle karo.
+    # Invalid selection prevent karo.
 
     if not value.isdecimal() or not 1 <= int(value) <= len(labels):
 
@@ -65,7 +70,7 @@ def redraw(chat):
 
     ui.console.clear()
 
-    # Omega ka welcome banner dobara display karo.
+    # Omega welcome banner display karo.
 
     ui.banner()
 
@@ -74,14 +79,27 @@ def redraw(chat):
     for message in chat.history():
 
         role = message.get("role")
+
         content = message.get("content")
 
         # Empty messages skip karo.
 
         if not isinstance(content, str) or not content:
+
             continue
 
-        # Previous user messages display karo.
+        # Compacted summary ko normal user
+        # message ki tarah display nahi karna hai.
+
+        if role == "user" and content.startswith(
+            history.SUMMARY
+        ):
+
+            note("[Earlier conversation summarized]")
+
+            continue
+
+        # Previous user prompts display karo.
 
         if role == "user":
 
@@ -99,8 +117,7 @@ def redraw(chat):
 
             ui.agent(content)
 
-        # Tool outputs aur internal messages skip karenge
-        # taaki terminal unnecessarily cluttered na ho.
+        # Tool outputs aur internal messages skip karo.
 
 
 # ============================================================
@@ -113,13 +130,93 @@ def reset_state():
 
     SEEN.clear()
 
-    # Previous task planning state clear karo.
+    # Previous todo planning state clear karo.
 
     TODOS.clear()
 
+    # Temporary tool output files remove karo.
+
+    history.sweep()
+
 
 # ============================================================
-# STEP 5 — SLASH COMMAND HANDLER
+# STEP 5 — MANUAL CONTEXT COMPACTION
+# ============================================================
+
+def manual_compact(chat):
+
+    from .llm import SYSTEM_PROMPT
+
+    # Empty conversation check karo.
+
+    if not chat.turns:
+
+        note("No conversation available to compact.")
+        return chat
+
+    # System prompt prepare karo.
+
+    system = (
+        SYSTEM_PROMPT
+        + TODO_PROMPT
+        + "\nPast tool outputs may be stale. "
+        "Read files again before editing."
+    )
+
+    # Complete conversation retrieve karo.
+
+    messages = [
+        {
+            "role": "system",
+            "content": system
+        }
+    ] + chat.history()
+
+    # Estimated token count before compaction.
+
+    before = history.estimate(messages)
+
+    note(f"Current context: {before:,} estimated tokens")
+
+    try:
+
+        # Conversation summarize karo.
+
+        with ui.console.status(
+            "[bold bright_cyan]Compacting context...",
+            spinner="dots"
+        ):
+
+            reduced = compact.compact(messages)
+
+        # Updated token count calculate karo.
+
+        after = history.estimate(reduced)
+
+        if after >= before:
+
+            note("Nothing old enough to compact.")
+            return chat
+
+        # Compacted history save karo.
+
+        chat.save_compaction(reduced)
+
+        # Rich UI statistics display karo.
+
+        ui.compacted(before, after)
+
+    except (OpenAIError, ValueError, OSError) as error:
+
+        # Compaction fail hone par original history preserve karo.
+
+        note(f"Compaction failed: {error}")
+
+    return chat
+
+
+# ============================================================
+# STEP 6 — SLASH COMMAND HANDLER
 # ============================================================
 
 def handle(command, chat):
@@ -139,13 +236,15 @@ def handle(command, chat):
             return chat
 
         choice = pick([
+
             f"{path.stem}  {title}"
+
             for _, path, title in rows
         ])
 
         if choice is not None:
 
-            # Selected conversation load karo.
+            # Selected conversation restore karo.
 
             chat = session.Session(rows[choice][1])
 
@@ -153,7 +252,9 @@ def handle(command, chat):
 
             redraw(chat)
 
-            note(f"Resumed {len(chat.turns)} turns.")
+            note(
+                f"Resumed {len(chat.turns)} turns."
+            )
 
     # --------------------------------------------------------
     # COMMAND 2 — REWIND CONVERSATION
@@ -173,7 +274,9 @@ def handle(command, chat):
         )
 
         choice = pick([
+
             turn[0]["content"]
+
             for turn in chat.turns
         ])
 
@@ -188,7 +291,8 @@ def handle(command, chat):
             redraw(chat)
 
             note(
-                f"Rewound. {len(chat.turns)} turns remain."
+                f"Rewound. "
+                f"{len(chat.turns)} turns remain."
             )
 
     # --------------------------------------------------------
@@ -208,11 +312,31 @@ def handle(command, chat):
         note("Started a fresh chat.")
 
     # --------------------------------------------------------
-    # COMMAND 4 — HELP
+    # COMMAND 4 — MANUAL COMPACTION
+    # --------------------------------------------------------
+
+    elif command == "/compact":
+
+        chat = manual_compact(chat)
+
+    # --------------------------------------------------------
+    # COMMAND 5 — HELP
     # --------------------------------------------------------
 
     else:
 
-        note("/sessions   /rewind   /new   /help   /exit")
+        note("Available Commands:")
+
+        note("/sessions  - Resume a saved conversation")
+
+        note("/rewind    - Rewind conversation history")
+
+        note("/new       - Start a fresh conversation")
+
+        note("/compact   - Summarize older conversation")
+
+        note("/help      - Show available commands")
+
+        note("/exit      - Exit Omega")
 
     return chat

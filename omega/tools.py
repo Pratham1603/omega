@@ -13,6 +13,7 @@ from .skills import read_skill
 from .todos import TODO_SCHEMA, write_todos
 from .context import note_read
 from .ui import ui
+from .history import read_output
 
 
 # ============================================================
@@ -321,12 +322,69 @@ def str_replace(path: str, old_str: str, new_str: str) -> str:
     except (OSError, ValueError, RuntimeError) as error:
         return f"Error: {error}"
 
+# ============================================================
+# TOOL 6 — READ TEMPORARY OUTPUT SCHEMA
+# ============================================================
+
+# Jab kisi tool ka output bahut bada hota hai,
+# tab complete output temporary file mein store hota hai.
+
+# Gemini required portion retrieve karne ke liye
+# read_output tool use kar sakta hai.
+
+READ_OUTPUT_TOOL = {
+
+    "type": "function",
+
+    "function": {
+
+        "name": "read_output",
+
+        "description": (
+            "Read a portion of a previously truncated "
+            "tool output using its temporary reference. "
+            "Offsets and limits are measured in characters."
+        ),
+
+        "parameters": {
+
+            "type": "object",
+
+            "properties": {
+
+                "name": {
+                    "type": "string",
+                    "description": (
+                        "Temporary output filename. "
+                        "Example: output_abc123.txt"
+                    )
+                },
+
+                "offset": {
+                    "type": "integer",
+                    "description": (
+                        "Character position to start reading from."
+                    )
+                },
+
+                "limit": {
+                    "type": "integer",
+                    "description": (
+                        "Maximum characters to retrieve."
+                    )
+                }
+            },
+
+            "required": ["name"]
+        }
+    }
+}
+
 
 # ============================================================
-# STEP 6 — Dynamic registry
+# STEP 7 — DYNAMIC TOOL REGISTRY
 # ============================================================
-# Ek hi list se dono registries banti hain. Naya tool yahan ek baar add karo.
-# agent.py TOOLS[name](**args) chalata hai. llm.py TOOL_SCHEMAS bhejta hai.
+
 _REGISTRY = [
     (BASH_TOOL, bash),
     (READ_FILE_TOOL, read_file),
@@ -334,7 +392,14 @@ _REGISTRY = [
     (WRITE_FILE_TOOL, write_file),
     (STR_REPLACE_TOOL, str_replace),
     (TODO_SCHEMA, write_todos),
+    (READ_OUTPUT_TOOL, read_output),
 ]
 
-TOOLS = {spec["function"]["name"]: fn for spec, fn in _REGISTRY}
-TOOL_SCHEMAS = [spec for spec, _ in _REGISTRY]
+TOOLS = {
+    spec["function"]["name"]: fn
+    for spec, fn in _REGISTRY
+}
+
+TOOL_SCHEMAS = [
+    spec for spec, _ in _REGISTRY
+]

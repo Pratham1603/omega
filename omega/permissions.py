@@ -2,6 +2,7 @@ import re
 import shlex
 
 from pathlib import Path
+from unicodedata import name
 
 
 # ============================================================
@@ -264,7 +265,11 @@ def check(name: str, args: dict) -> tuple[str, str]:
     # Skill reading aur todo planning ke liye
     # unnecessary approval ki zaroorat nahi hai.
 
-    if name in {"read_skill", "write_todos"}:
+    # Internal tools ko automatically allow karo.
+    # read_output sirf registered temporary files
+    # retrieve kar sakta hai.
+
+    if name in {"read_skill", "write_todos", "read_output"}:
 
         return "allow", f"Internal tool: {name}"
 
